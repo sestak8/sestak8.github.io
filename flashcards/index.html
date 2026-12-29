@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kartičky – Jiří Šesták</title>
+<meta name="description" content="Kartičky na procvičování anglických slovíček a frází.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fafaf9;--card:#fff;--text:#1c1c1e;--muted:#6b6b70;--line:#e4e4e2;--accent:#2456d6;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1d1d20;--text:#ececef;--muted:#9a9aa2;--line:#2a2a2e;--accent:#7aa2ff;--on:#141416}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5;padding:24px 16px 40px}
+main{max-width:520px;margin:0 auto}
+a{color:var(--muted);text-decoration:none}a:hover{color:var(--accent)}
+h1{font-size:2rem;line-height:1.1;margin:20px 0 24px;letter-spacing:-.02em}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:48px;padding:10px 16px;font-weight:500}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:flex;gap:8px;margin-bottom:12px}
+.seg button{flex:1;padding:8px}
+.seg button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.stats{color:var(--muted);margin:20px 0}
+.wide{width:100%;margin-bottom:12px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;color:var(--muted)}
+.top button{min-height:44px}
+#card{background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:340px;padding:28px 22px;display:flex;flex-direction:column;justify-content:center;text-align:center;overflow-wrap:anywhere;cursor:pointer}
+#front{font-size:2rem;font-weight:700;line-height:1.2}
+#front.long,#back.long{font-size:1.3rem;font-weight:500;line-height:1.4}
+#back{font-size:1.6rem;font-weight:700}
+.ipa,.extra,.hint{color:var(--muted)}
+.ipa{margin-top:8px}
+#answer{border-top:1px solid var(--line);margin-top:22px;padding-top:22px}
+.extra{margin:12px 0 0;font-size:.95rem}
+.hint{margin-top:24px;font-size:.9rem}
+.row{display:flex;gap:10px;margin-top:14px}.row button{flex:1}
+details{margin-top:32px;border-top:1px solid var(--line);padding-top:16px}
+summary{cursor:pointer;font-weight:500;min-height:32px}
+details p{color:var(--muted);font-size:.95rem}
+textarea{width:100%;min-height:110px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <a href="/">← Jiří Šesták</a>
+  <h1>Kartičky</h1>
+  <div class="seg" id="decks"></div>
+  <div class="seg" id="dirs">
+    <button data-d="word">Slovo → význam</button>
+    <button data-d="meaning">Význam → slovo</button>
+  </div>
+  <p class="stats" id="stats"></p>
+  <button class="main wide" id="start">Začít</button>
+  <button class="wide" id="extra">Procvičit náhodná slova</button>
+  <details>
+    <summary>Přidat vlastní slova</summary>
+    <p>Zkopírujte řádky z tabulky a vložte je sem, nebo pište „slovo | výslovnost | překlad“, každé na nový řádek. Uloží se jen v tomto prohlížeči.</p>
+    <textarea id="paste" aria-label="Vlastní slova"></textarea>
+    <button id="add">Přidat</button>
+    <button id="clear">Smazat vlastní slova</button>
+    <p id="msg" role="status"></p>
+  </details>
+</section>
+
+<section id="study" hidden>
+  <div class="top"><span id="count"></span><button id="quit">Ukončit</button></div>
+  <div id="card">
+    <div id="front"></div><div class="ipa" id="ipa1"></div>
+    <div id="answer" hidden>
+      <div id="back"></div><div class="ipa" id="ipa2"></div>
+      <p class="extra" id="example"></p><p class="extra" id="note"></p>
+    </div>
+    <div class="hint" id="hint">Klepnutím otočíte</div>
+  </div>
+  <div class="row"><button id="say">🔊 Přehrát</button><button class="main" id="flip">Ukázat odpověď</button></div>
+  <div class="row" id="grade" hidden><button id="no">Nevím</button><button class="main" id="yes">Vím</button></div>
+</section>
+
+<section id="done" hidden>
+  <h1>Hotovo</h1>
+  <p class="stats" id="result"></p>
+  <button class="main wide" id="back2">Zpět na přehled</button>
+</section>
+</main>
+<script src="words.js"></script>
+<script>
+const $=id=>document.getElementById(id), DAY=864e5, GAPS=[0,1,3,7,16,35], SIZE=15;
+let mem={};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return mem[k]??d}};
+const save=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const parse=(txt,deck)=>txt.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{
+  const c=l.split(l.includes("\t")?"\t":"|").map(s=>s.trim());
+  if(c.length===2)c.splice(1,0,"");
+  return {id:deck+":"+c[0].toLowerCase(),w:c[0],p:c[1],m:c[2],e:c[3]||"",n:c[4]||""};
+}).filter(c=>c.w&&c.m);
+
+let progress=load("fc.progress",{}), own=load("fc.own",[]);
+let deckId=load("fc.deck","words"), dir=load("fc.dir","word");
+let queue=[],cur,flipped,total,finished,missed;
+
+const decks=()=>[...DECKS.map(d=>({id:d.id,name:d.name,cards:parse(d.cards,d.id)})),...(own.length?[{id:"own",name:"Moje",cards:own}]:[])];
+const deck=()=>decks().find(d=>d.id===deckId)||decks()[0];
+const key=c=>dir+"/"+c.id;
+const today=()=>new Date().setHours(0,0,0,0);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const show=id=>["home","study","done"].forEach(s=>$(s).hidden=s!==id);
+
+function home(){
+  show("home");
+  $("decks").replaceChildren(...decks().map(d=>{
+    const b=document.createElement("button");
+    b.textContent=d.name+" ("+d.cards.length+")";
+    b.setAttribute("aria-pressed",d.id===deck().id);
+    b.onclick=()=>{deckId=d.id;save("fc.deck",deckId);home()};
+    return b}));
+  document.querySelectorAll("#dirs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.d===dir));
+  const cs=deck().cards, seen=cs.filter(c=>progress[key(c)]);
+  const due=seen.filter(c=>progress[key(c)].due<=today()).length, known=seen.filter(c=>progress[key(c)].box>=4).length;
+  $("stats").textContent=`K opakování: ${due} · Nových: ${cs.length-seen.length} · Naučených: ${known}`;
+  const n=Math.min(SIZE,due+cs.length-seen.length);
+  $("start").disabled=!n;
+  $("start").textContent=n?`Začít (${n})`:"Na dnes hotovo";
+  $("clear").hidden=!own.length;
+}
+function begin(random){
+  const cs=shuffle([...deck().cards]);
+  if(random)queue=cs.slice(0,SIZE);
+  else{
+    const due=cs.filter(c=>progress[key(c)]&&progress[key(c)].due<=today());
+    queue=[...due,...cs.filter(c=>!progress[key(c)])].slice(0,SIZE);
+  }
+  if(!queue.length)return;
+  total=queue.length;finished=0;missed=new Set();
+  show("study");next();
+}
+// V opačném směru skryje anglické slovo, pokud ho prozrazuje překlad.
+function mask(c){
+  const w=c.w.replace(/^to /,"").toLowerCase();
+  if(w.includes(" "))return c.m;
+  const stem=w.slice(0,w.length<=4?3:4).replace(/[^\p{L}]/gu,"");
+  return c.m.replace(new RegExp("(?<!\\p{L})"+stem+"\\p{L}*","giu"),"…");
+}
+function next(){
+  if(!queue.length){
+    $("result").textContent=`Kartiček: ${total}. Napoprvé správně: ${total-missed.size}.`;
+    show("done");return;
+  }
+  cur=queue[0];flipped=false;
+  const w=dir==="word",f=w?cur.w:mask(cur),b=w?cur.m:cur.w;
+  $("front").textContent=f;$("front").className=f.length>26?"long":"";
+  $("back").textContent=b;$("back").className=b.length>26?"long":"";
+  $("ipa1").textContent=w?cur.p:"";$("ipa2").textContent=w?"":cur.p;
+  $("example").textContent=cur.e;$("note").textContent=cur.n;
+  $("example").hidden=!cur.e;$("note").hidden=!cur.n;
+  $("count").textContent=`${finished+1} / ${total}`;
+  $("answer").hidden=$("grade").hidden=true;
+  $("hint").hidden=$("flip").hidden=false;
+  $("say").hidden=!w||!window.speechSynthesis;
+}
+function flip(){
+  if(flipped)return;flipped=true;
+  $("answer").hidden=$("grade").hidden=false;$("hint").hidden=$("flip").hidden=true;
+  $("say").hidden=!window.speechSynthesis;
+}
+function grade(ok){
+  if(!flipped)return;
+  queue.shift();
+  const k=key(cur),old=progress[k]?.box||0;
+  if(!ok){
+    missed.add(cur.id);progress[k]={box:0,due:today()};
+    queue.splice(Math.min(4,queue.length),0,cur);
+  }else{
+    finished++;
+    // Po chybě v tomto kole se karta vrátí zítra.
+    const box=missed.has(cur.id)?1:Math.min(old+1,GAPS.length-1);
+    progress[k]={box,due:new Date(today()+GAPS[box]*DAY+DAY/8).setHours(0,0,0,0)};
+  }
+  save("fc.progress",progress);next();
+}
+function say(){
+  const s=window.speechSynthesis;if(!s)return;
+  s.cancel();
+  const u=new SpeechSynthesisUtterance(cur.w.replace(/\(.*?\)/g,""));
+  u.lang="en-GB";u.rate=.9;
+  const v=s.getVoices().find(v=>/en[-_]GB/i.test(v.lang));if(v)u.voice=v;
+  s.speak(u);
+}
+document.querySelectorAll("#dirs button").forEach(b=>b.onclick=()=>{dir=b.dataset.d;save("fc.dir",dir);home()});
+$("start").onclick=()=>begin(false);$("extra").onclick=()=>begin(true);
+$("card").onclick=$("flip").onclick=flip;$("yes").onclick=()=>grade(true);$("no").onclick=()=>grade(false);
+$("say").onclick=say;$("quit").onclick=$("back2").onclick=home;
+$("add").onclick=()=>{
+  const cs=parse($("paste").value,"own").filter(c=>!/^(english|phrase)$/i.test(c.w));
+  const m=new Map(own.map(c=>[c.id,c]));cs.forEach(c=>m.set(c.id,c));
+  own=[...m.values()];save("fc.own",own);
+  $("msg").textContent=cs.length?`Uloženo kartiček: ${cs.length}.`:"Nic jsem nerozpoznal. Každý řádek potřebuje slovo a překlad.";
+  if(cs.length){$("paste").value="";deckId="own";save("fc.deck",deckId);home()}
+};
+let sure=false;
+$("clear").onclick=()=>{
+  if(!sure){sure=true;$("clear").textContent="Opravdu smazat?";return}
+  sure=false;$("clear").textContent="Smazat vlastní slova";
+  own=[];save("fc.own",own);deckId="words";save("fc.deck",deckId);$("msg").textContent="Smazáno.";home();
+};
+document.addEventListener("keydown",e=>{
+  if($("study").hidden||e.target.tagName==="BUTTON"&&(e.key===" "||e.key==="Enter"))return;
+  if(e.key===" "||e.key==="Enter"){e.preventDefault();flip()}
+  else if(e.key==="ArrowRight")grade(true);
+  else if(e.key==="ArrowLeft")grade(false);
+});
+home();
+</script>
+</body>
+</html>
